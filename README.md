@@ -1,6 +1,6 @@
 # SqlAssist — IntelliSense + Snippets สำหรับ SSMS 22
 
-เพิ่ม **SSMS AI Assistant** แบบแชต dock ด้านข้าง พร้อม OpenRouter, Ollama และหน้าจัดการ API/Key ดู [วิธีตั้งค่า การใช้งาน และผลทดสอบ](docs/ssms-ai-assistant.md)
+**SSMS AI Assistant** (แชต dock ด้านข้าง ใช้กับ OpenRouter / Ollama) **ปิดไว้ชั่วคราว** ไม่มีในเมนูและ Options ดู [วิธีตั้งค่า การใช้งาน และผลทดสอบ](docs/ssms-ai-assistant.md)
 
 add-on ขนาดเล็กสำหรับ SQL Server Management Studio 22 ทำแค่ 5 อย่างที่ใช้จริงจาก dbForge SQL Complete และมีหน้าต่างค้นหา object แบบ dbForge Search (ดู [ค้นหา object](#ค้นหา-object))
 
@@ -79,8 +79,10 @@ add-on ขนาดเล็กสำหรับ SQL Server Management Studio 2
 | Space, `,`, `(` ฯลฯ | ปิดรายการแนะนำโดย **ไม่** เลือกอะไร |
 | Ctrl+Space | เปิดรายการแนะนำเอง |
 | Ctrl+Shift+R | โหลด schema ใหม่ (หรือใช้ Tools › SqlAssist › Refresh Schema Cache) |
+| ปุ่มรูปเฟืองบน toolbar **SqlAssist** | เปิดหน้าต่าง Options (หรือใช้ Tools › SqlAssist › Options...) |
 | F12 | ไปที่ definition ของชื่อที่ caret อยู่ (หรือคลิกขวา › Go To Definition): ตารางจะเปิดใน Object Explorer ส่วน view / procedure / function จะเปิด script (`CREATE ...` ตามที่ SQL Server เก็บไว้) ในหน้าต่าง query ใหม่ ไม่รันให้ ใช้ได้เฉพาะ object ที่อยู่ใน schema ที่ SqlAssist โหลดไว้แล้ว (ตาราง, view, procedure, function ของ database นี้) ถ้าเป็นอย่างอื่น เช่น keyword, ตัวแปร, คอลัมน์, CTE, function ในตัว, `#temp`, ชื่อที่ระบุ database อื่น (`OtherDb.dbo.T`) หรือ schema ยังโหลดไม่เสร็จ จะส่งต่อให้ SSMS ตามปกติ |
 | Ctrl+K, Ctrl+Shift+F | จัดรูปแบบ SQL ที่เลือก (หรือทั้งหน้า query) ดูหัวข้อ Format SQL |
+| Ctrl+Alt+H | เปิดหน้าต่าง Query History ดูหัวข้อ Query History |
 
 | Ctrl+J แล้ว I / T / W / O / U | (ใน results grid) copy script ของ cell ที่เลือกเป็น INSERT / INSERT #tmpTable / WHERE IN() / WHERE AND OR / UPDATE (UPDATE เปิดหน้าต่างเลือกตารางและ Key ก่อน) ดูหัวข้อ Generate Script As ด้านล่าง |
 
@@ -184,6 +186,17 @@ SqlAssist อ่านคอลัมน์จาก `CREATE TABLE #name (...)` 
 
 ทุกครั้งที่เปิด SSMS ใหม่ หน้าต่าง Search จะเริ่มจากค่าเริ่มต้นเสมอ (ทุกชนิด object, ไม่ติ๊กตัวเลือกการค้น, database ปัจจุบัน) ค่าที่เลือกไว้จะใช้ได้จนกว่าจะปิด SSMS
 
+## Query History
+
+เก็บ SQL ที่รันไว้ในเครื่องพร้อมเวลา, Server, Database, Environment และสถานะ เปิดที่ **Tools › SqlAssist › Query History** หรือ **Ctrl+Alt+H**
+ปิดอยู่จนกว่าจะเปิดเอง ข้อมูลอยู่ที่ `%LOCALAPPDATA%\SqlAssist\query-history.db` ไม่ส่งออกนอกเครื่อง และการเปิด SQL จากประวัติไม่รันให้
+ดูวิธีใช้ ความเป็นส่วนตัว และข้อจำกัดใน [docs/query-history.md](docs/query-history.md)
+
+## Environment Colors
+
+แถบสีในหน้า query แต่ละหน้าบอกว่าอยู่บน DEV, UAT หรือ PRODUCTION ตาม Rule ที่ตั้งใน **Options › Environment Colors**
+ทุก Server ขึ้น UNKNOWN จนกว่าจะตั้ง Rule และเป็นเพียงตัวบอก ไม่ได้ป้องกันการรัน ดู [docs/environment-colors.md](docs/environment-colors.md)
+
 ## แก้ไข Snippets
 
 ไปที่ **Tools › SqlAssist › Edit Snippets...** จะเปิดหน้าต่าง **Snippets Manager**
@@ -218,6 +231,7 @@ snippet เก็บอยู่ที่ไฟล์ `%APPDATA%\SqlAssist\snipp
 - Find Usages: ดูเฉพาะ database ของ object นั้น ไม่พบ dynamic SQL, การอ้างจาก database / server อื่น และจากโปรแกรมที่ต่อเข้ามา การอ้างที่ SQL Server ยังไม่ resolve (object ถูกสร้างหลัง module) จับจากชื่ออย่างเดียวและติดป้าย "Name only" ส่วนของ **คอลัมน์** เป็นการค้นชื่อใน definition ของ object ที่อ้างตารางเจ้าของ (ป้าย "Text match") คอลัมน์ชื่อเดียวกันของตารางอื่นและชื่อที่อยู่ใน comment ก็ติดมาได้ ชื่อ object ที่สั้นกว่า 2 ตัวอักษรจะไม่ถูกไฮไลต์
 - Generate CRUD procedures: เป็นจุดเริ่มต้น ไม่ใส่ transaction, error handling หรือ `GRANT` ให้ · `CREATE OR ALTER` ต้องใช้ SQL Server 2016 SP1 ขึ้นไป (ไม่ติ๊กเพื่อใช้ `CREATE`) · Update / Delete ต้องมี primary key
 - Function Parameter Hints: รู้จักเฉพาะฟังก์ชัน built-in ที่อยู่ในตารางของ SqlAssist (ไม่เดา signature) ไม่เลือก overload ตามชนิดของ argument และ call ที่ยาวเกินประมาณ 8,000 ตัวอักษรก่อนถึง caret จะไม่แสดง hint ส่วน parameter ของฟังก์ชันผู้ใช้ไม่บอกว่าตัวไหนมีค่า default เพราะ SQL Server ไม่เก็บข้อมูลนี้ให้ T-SQL function
+- Query History และ Environment Colors อ่านเหตุการณ์จากส่วนภายในของ SSMS 22 และยังไม่ได้ทดสอบกับ SSMS จริง เปลี่ยนสีแท็บ query ไม่ได้
 
 ## เมื่อมีปัญหา
 

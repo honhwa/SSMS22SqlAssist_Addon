@@ -16,6 +16,24 @@ _Avoid_: Password, credential (an Entra connection has neither in its connection
 For completion, the tables, views, columns and foreign keys of one database. In Search, a database schema (dbo, Sales) that is itself an object you can find.
 _Avoid_: Metadata, model (when talking to users)
 
+## Environments and history
+
+**Environment**:
+The named stage (DEV, UAT, PROD…) a query window's connection belongs to, decided by the first Environment Rule that matches. UNKNOWN when no rule matches or the connection cannot be read, DISCONNECTED when there is none; never guessed.
+_Avoid_: Server type, stage
+
+**Environment Rule**:
+A server pattern and a database pattern, both of which must match, and the Environment they give. Rules are tried in order.
+_Avoid_: Filter, mapping
+
+**Environment Indicator**:
+The coloured bar and badge in a query window that name its Environment. It informs; it does not block anything.
+_Avoid_: Production protection
+
+**History Entry**:
+One execution of SQL by the user: the text that ran, where, when and how it ended, with the Environment as it was then. Running the same text again is another entry.
+_Avoid_: Log entry, saved query
+
 ## Search
 
 **Search Index**:

@@ -6,6 +6,9 @@
     <LangVersion>latest</LangVersion>
     <UseWPF>true</UseWPF>
     <PlatformTarget>AnyCPU</PlatformTarget>
+    <!-- The one switch for the AI Assistant: true brings back its menu item, tool window and Options page. -->
+    <EnableAiAssistant>false</EnableAiAssistant>
+    <DefineConstants Condition="'$(EnableAiAssistant)' == 'true'">$(DefineConstants);AI_ASSISTANT</DefineConstants>
 
     <GeneratePkgDefFile>true</GeneratePkgDefFile>
     <UseCodebase>true</UseCodebase>

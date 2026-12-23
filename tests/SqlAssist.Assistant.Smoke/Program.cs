@@ -79,6 +79,7 @@ internal static class Program
             CheckOptionsAppearance(application);
             CheckSearchAppearance(application);
             CheckChatCancellation(control, provider, model, input, session);
+            HistoryAndEnvironmentChecks.Run(application, temporary, PumpUntil, dark => SetTheme(application, dark));
             foreach (double width in new[] { 340.0, 460.0, 700.0 })
             {
                 preview.Width = width;
@@ -90,7 +91,7 @@ internal static class Program
                 var modelBounds = model.TransformToAncestor(control).TransformBounds(new Rect(model.RenderSize));
                 Require(inputBounds.Right <= control.ActualWidth + 1 && modelBounds.Right <= control.ActualWidth + 1, "Composer fits narrow docking widths");
             }
-            Console.WriteLine("PASS: standalone WPF chat and settings, five Options tabs, Light/Dark, minimum-size scrolling, Save/Cancel, and Send/Stop/New Chat with test-only HTTP.");
+            Console.WriteLine("PASS: standalone WPF chat and settings, Options tabs, Query History and environment indicator, Light/Dark, minimum-size scrolling, Save/Cancel, and Send/Stop/New Chat with test-only HTTP.");
             if (args.Contains("--preview"))
             {
                 if (args.Contains("--light")) SetTheme(application, false);
@@ -132,6 +133,8 @@ internal static class Program
         app.Resources[EnvironmentColors.ToolWindowBackgroundBrushKey] = new SolidColorBrush(dark ? Color.FromRgb(32, 32, 32) : Colors.White);
         app.Resources[EnvironmentColors.ToolWindowTextBrushKey] = new SolidColorBrush(dark ? Colors.WhiteSmoke : Colors.Black);
         app.Resources[EnvironmentColors.ToolWindowBorderBrushKey] = new SolidColorBrush(dark ? Colors.DimGray : Colors.LightGray);
+        app.Resources[EnvironmentColors.ControlLinkTextBrushKey] = new SolidColorBrush(dark ? Color.FromRgb(86, 156, 214) : Color.FromRgb(0, 102, 204));
+        app.Resources[EnvironmentColors.SystemGrayTextBrushKey] = new SolidColorBrush(dark ? Color.FromRgb(153, 153, 153) : Color.FromRgb(109, 109, 109));
     }
     private static T Field<T>(object value, string name) => (T)value.GetType().GetField(name, Instance).GetValue(value);
     private static void Invoke(object value, string method, params object[] args) => value.GetType().GetMethod(method, Instance | BindingFlags.DeclaredOnly).Invoke(value, args);
@@ -175,7 +178,7 @@ internal static class Program
         }
         Require(input.Style != null, "Search input uses the same rounded field appearance as its dropdowns");
         Require(new[] { types, databases, server }.All(button => Math.Abs(Bounds(button).Top - Bounds(input).Top) < 1), "Search keeps its original single-row toolbar");
-        Require(types.Width == 150 && databases.Width == 170 && server.Width == 170, "Search restores original filter widths");
+        Require(types.ActualWidth == 150 && databases.ActualWidth == 170 && server.ActualWidth == 170, "Search restores original filter widths");
         Require(!AllElements<TextBlock>(search).Any(text => text.Text == "ผลการค้นหา" || text.Text == "ตัวอย่าง SQL"), "Search removes the added section headings");
         Require(grid.Columns[0].Width.IsAbsolute && code.FontSize == 12, "Search preserves original grid and preview appearance");
         grid.SelectedIndex = 1;
@@ -187,7 +190,40 @@ internal static class Program
             Require((server.Background as SolidColorBrush)?.Color == (dark ? Color.FromRgb(32, 32, 32) : Colors.White), "Search dropdowns follow the host theme");
             Require(server.Style != null && server.MinHeight == 24, "Compact Search dropdowns override the shared minimum height");
         }
+        CheckSearchToolbarWidths(window, search);
         window.Close();
+    }
+
+    /// <summary>Every toolbar control stays whole and apart from the others at any docking width; the filters move to a second row when it is narrow.</summary>
+    private static void CheckSearchToolbarWidths(Window window, FrameworkElement search)
+    {
+        var input = Field<TextBox>(search, "_searchBox");
+        var filters = new[] { "_typesButton", "_databasesButton", "_serverButton" }.Select(name => Field<Button>(search, name)).ToArray();
+        var refresh = AllButtons(search).Single(button => button.Content as string == "Refresh");
+        var all = new Control[] { input, refresh }.Concat(filters).ToArray();
+        void SetText(Button button, string text) => button.GetType().GetProperty("Text").SetValue(button, text);
+        SetText(filters[1], "Customer_Orders_Production_Archive"); SetText(filters[2], "sql-production-01.example.local");
+        Rect Bounds(FrameworkElement element) => element.TransformToAncestor(search).TransformBounds(new Rect(element.RenderSize));
+        foreach (double width in new[] { 900.0, 640.0, 454.0, 350.0, 1100.0 })
+        {
+            window.Width = width + window.ActualWidth - search.ActualWidth;
+            PumpUntil(() => Math.Abs(search.ActualWidth - width) < 2);
+            window.UpdateLayout();
+            HistoryAndEnvironmentChecks.Capture(search, "search-" + width);
+            string at = " at " + width + " DIP";
+            Require(input.ActualWidth >= 160, "Search box stays usable" + at + "; actual " + input.ActualWidth);
+            foreach (var control in all)
+            {
+                var slot = System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(control);
+                Require(control.ActualWidth > 0 && control.ActualWidth <= slot.Width + 0.5, "No toolbar control is clipped" + at);
+                Require(Bounds(control).Left >= 0 && Bounds(control).Right <= search.ActualWidth, "Toolbar fits" + at);
+                Require(all.Where(other => other != control).All(other => { var o = Bounds(other); o.Intersect(Bounds(control)); return o.IsEmpty; }), "Toolbar controls do not overlap" + at);
+            }
+            bool twoRows = Bounds(filters[0]).Top >= Bounds(input).Bottom;
+            Require(twoRows == (width < 794), "Filters use a second row only when narrow" + at);
+            Require(filters.All(button => Bounds(button).Top == Bounds(filters[0]).Top) && Bounds(refresh).Top == Bounds(input).Top, "Toolbar rows stay aligned" + at);
+        }
+        Require(filters[1].ToolTip.ToString().Contains("Customer_Orders_Production_Archive"), "Tooltip gives the full name of a trimmed choice");
     }
     private static void CheckDatabaseAutocomplete(FrameworkElement search)
     {
@@ -196,14 +232,14 @@ internal static class Program
         var builder = search.GetType().GetMethod("BuildDatabaseMenu", Instance);
         Require(builder != null, "Database dropdown exposes its filterable choices independently of server loading");
         var menu = (ContextMenu)builder.Invoke(search, new object[] { new[] { "Orders", "Orders_Archive", "Customers" } });
-        var input = menu.Items.OfType<MenuItem>().Select(item => item.Header).OfType<TextBox>().Single();
+        var input = menu.Items.OfType<MenuItem>().Select(item => item.Header).OfType<Panel>().SelectMany(row => row.Children.OfType<TextBox>()).Single();
         menu.IsOpen = true;
         PumpUntil(() => input.IsKeyboardFocusWithin);
         var choices = menu.Items.OfType<MenuItem>().Where(item => item.Tag is string).ToArray();
         menu.UpdateLayout();
         Require(choices.All(item => item.ActualHeight == 24 && item.FontSize == 13),
             "Open dropdown choices use option B: 24-DIP rows with unchanged text size");
-        Require(input.ActualHeight == 32, "Compact choice rows preserve the database filter input height");
+        Require(input.ActualHeight == 24, "The database filter is as high as the toolbar row");
         var surface = menu.Template.FindName("DropdownSurface", menu) as Border;
         Require(surface != null && surface.CornerRadius.TopLeft == 8 && surface.Effect != null,
             "Database suggestions use the reference's rounded surface and soft shadow");
@@ -250,7 +286,7 @@ internal static class Program
         Require(Field<ComboBox>(options, "_keywordCase").SelectedIndex == selected, "Theme changes preserve formatting choices");
         options.Show();
         var tabs = AllElements<TabControl>(options).Single();
-        Require(tabs.Items.Count == 5, "All five Options pages remain available");
+        Require(tabs.Items.OfType<TabItem>().Count(tab => tab.Header as string != "AI Assistant") == 6, "The six Options pages besides the AI Assistant remain available");
         tabs.SelectedIndex = 0; options.UpdateLayout();
         var keywordControl = Field<ComboBox>(options, "_keywordCase");
         var previewControl = AllElements<FrameworkElement>(options).SingleOrDefault(element => element.Name == "SqlFormatPreview");

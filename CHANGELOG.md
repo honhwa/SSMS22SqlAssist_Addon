@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
+### เพิ่ม
+
+- **Query History:** เก็บ SQL ที่รันไว้ในเครื่อง ค้นหา กรอง จัดกลุ่ม ใส่ Favorite / Note / Tags เปิดในหน้า query ใหม่ (ไม่รันให้) และส่งออกเป็น .sql / .json / .csv ได้ เปิดที่ Tools › SqlAssist › Query History หรือ Ctrl+Alt+H ปิดอยู่จนกว่าจะเปิดเอง ปกปิดรหัสผ่านที่ตรวจพบก่อนบันทึก และตั้งไม่ให้บันทึกจาก Server, Database หรือ Production ได้ ดู [docs/query-history.md](docs/query-history.md) (ยังไม่ได้ทดสอบกับ SSMS จริง)
+- **Environment Colors:** แถบสีและ badge ในหน้า query แต่ละหน้า บอก Environment, Server, Database และสถานะการเชื่อมต่อ ตาม Rule ที่ตั้งใน Options › Environment Colors นำเข้า / ส่งออกเป็น JSON ได้ ทุก Server ขึ้น UNKNOWN จนกว่าจะตั้ง Rule ดู [docs/environment-colors.md](docs/environment-colors.md) (ยังไม่ได้ทดสอบกับ SSMS จริง)
+- **Toolbar SqlAssist:** ปุ่มไอคอนตั้งค่า (รูปเฟือง) ถัดจากปุ่ม Refresh สำหรับเปิดหน้าต่าง Options
+
+### เปลี่ยน
+
+- **AI Assistant:** ปิดไว้ชั่วคราว เมนู, หน้าต่างแชต และหน้า AI Assistant ใน Options ไม่แสดง ค่าที่ตั้งไว้และ API key ยังอยู่
+
+### แก้ไข
+
+- **หน้าต่าง Search:** ย่อหน้าต่างให้แคบแล้วช่องค้นหาหายไปและปุ่มถูกตัดขอบ ตอนนี้ถ้าแคบเกินแถวเดียว ปุ่ม Object types / Database / Server จะย้ายลงมาเป็นแถวที่สอง และชี้เมาส์ที่ปุ่มเพื่อดูชื่อเต็มได้
+
 ## [1.6.1] - 2026-11-27
 
 ### เพิ่ม

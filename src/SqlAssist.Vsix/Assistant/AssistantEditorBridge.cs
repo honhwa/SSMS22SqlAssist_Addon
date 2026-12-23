@@ -21,7 +21,7 @@ namespace SqlAssist.Assistant
             if (sql.Length > SqlAssist.Core.Assistant.ChatSession.DefaultContextLimit) throw new ArgumentException("SQL ที่เลือกยาวเกิน 32,000 ตัวอักษร กรุณาเลือกส่วนที่เล็กลง");
             return sql;
         }
-        public static void Insert(string sql)
+        public static void Insert(string sql, string undoName = "Insert SQL from AI Assistant")
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             var view = ActiveSqlEditor.Find();
@@ -34,7 +34,7 @@ namespace SqlAssist.Assistant
             if (registry == null) throw new ArgumentException("ไม่สามารถสร้าง Undo transaction ในหน้า query นี้ได้");
             if (!registry.TryGetHistory(buffer, out ITextUndoHistory history)) history = registry.RegisterHistory(buffer);
             int position = view.Caret.Position.BufferPosition.Position;
-            using (var transaction = history.CreateTransaction("Insert SQL from AI Assistant"))
+            using (var transaction = history.CreateTransaction(undoName))
             using (var edit = buffer.CreateEdit())
             {
                 if (!edit.Insert(position, sql)) { edit.Cancel(); throw new ArgumentException("แทรก SQL ไม่สำเร็จ ไม่มีข้อความถูกเปลี่ยน"); }

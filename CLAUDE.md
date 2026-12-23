@@ -56,7 +56,10 @@ Three projects (`SqlAssist.sln`) plus tests:
   SQL type formatting), `Search/` (search matcher with match-case/whole-word/wildcards, `CREATE TABLE` preview
   builder, `UsageFinder`/`UsageTarget`: merges the rows the database says refer to an object with the Search Index, and finds a column's usages by text), `Formatting/` (the SQL formatter), `Hints/` (function parameter hints: `FunctionCallFinder` finds the innermost call and argument index from the tokens before the caret,
   `BuiltInSignatures` is the table of known built-in syntaxes, `ParameterHints` resolves a call to a signature — built-in, or a user function from
-  `SchemaModel` — and builds the line with the active parameter), `Risk/` (UPDATE/DELETE without WHERE, TRUNCATE, DROP TABLE analyzer) and `Settings/`
+  `SchemaModel` — and builds the line with the active parameter), `Environments/` (`EnvironmentResolver`: the one place that turns server + database into
+  an environment, used by the indicator and by history; `EnvironmentJson` import/export), `History/` (query history: `QueryHistoryStore` over `SqliteConnection`,
+  a P/Invoke wrapper of Windows' own `winsqlite3.dll` so nothing native ships; `QueryHistoryRecorder` writes on a background queue; `SensitiveDataRedactor`
+  replaces secrets or refuses the script; `ExecutionOutcome` never turns an unconfirmed result into Success), `Risk/` (UPDATE/DELETE without WHERE, TRUNCATE, DROP TABLE analyzer) and `Settings/`
   (`settings.xml`). `Sql/SqlStatementScanner` splits text into GO batches and statements (no grammar: a statement starts at a
   statement keyword unless the word before it continues the current one); the formatter and the risk check both build on it.
   All unit tests target this layer; put testable logic here, not in the Vsix project.
@@ -108,6 +111,14 @@ Three projects (`SqlAssist.sln`) plus tests:
     `ExecuteGuard`, a priority command target (off unless Options says so; nothing is registered while off) that asks before
     `Query.Execute` runs a script with findings. Which commands count as Execute is looked up by name through DTE and logged;
     it has not been confirmed against every way of executing, so never describe it as a guarantee.
+  - `Connection/QueryWindow.cs` + `SsmsMembers.cs` — one watcher per query window (found from the editor's HWND, not from "the active window"): connection and
+    execution events of `SqlScriptEditorControl` / `DisplaySQLResultsControl` by reflection, every member optional. `Environments/EnvironmentMargin` (top / bottom /
+    left editor margins) and `History/QueryHistoryService` both listen to it; neither polls, opens a connection or runs SQL. History starts at SSMS's own
+    `ScriptExecutionStarted`, so what `ExecuteGuard` cancels never gets there. Member names were checked against SQLEditors 22.200; timing is not confirmed in real SSMS.
+    Never log SQL text or pass history to the AI Assistant.
+  - `History/` — `QueryHistoryToolWindow`/`QueryHistoryControl` (Ctrl+Alt+H; off until the user opts in; data in `%LOCALAPPDATA%\SqlAssist\query-history.db`).
+  - `Assistant/` — the AI Assistant chat, currently switched off: `EnableAiAssistant` in `SqlAssist.Vsix.csproj` (defines `AI_ASSISTANT`)
+    brings back its menu item, tool window and Options page. `AssistantEditorBridge` and `AssistantUi` are used elsewhere too.
   - `Settings/` — `SettingsProvider` (`%APPDATA%\SqlAssist\settings.xml`, re-read when the file changes) and `OptionsWindow`.
     `DialogHost` shows WPF windows owned by SSMS's main window; the windows are plain `Window`s so they can be rendered
     outside SSMS to check their layout (keep `ThreadHelper.ThrowIfNotOnUIThread` out of their constructors).

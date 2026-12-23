@@ -155,34 +155,26 @@ namespace SqlAssist.Search
             _timer.Tick += (s, e) => { _timer.Stop(); StartSearch(); };
 
             // One toolbar, dbForge style: [options ▾] [search box] [object types ▾] [database ▾] [server ▾] [Refresh].
-            _searchBox = new TextBox { MinWidth = 160, Margin = new Thickness(0, 0, 6, 0),
-                Padding = new Thickness(10, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            // SearchToolbarPanel moves the three filters to a second row when the window is narrow.
+            _searchBox = new TextBox { Padding = new Thickness(10, 0, 10, 0), VerticalContentAlignment = VerticalAlignment.Center };
             _searchBox.SetResourceReference(StyleProperty, "SearchDatabaseFilterStyle");
             _searchBox.TextChanged += (s, e) => Schedule();
             _searchBox.PreviewKeyDown += OnSearchKey;
 
-            var optionsButton = new DropDownButton(46, "Match options") { Text = "⚙", Margin = new Thickness(0, 0, 6, 0) };
+            var optionsButton = new DropDownButton(46, "Match options", textInToolTip: false) { Text = "⚙" };
             optionsButton.Click += (s, e) => ShowOptionsMenu(optionsButton);
-            _typesButton = new DropDownButton(150, "Object types to search") { Margin = new Thickness(0, 0, 6, 0) };
+            _typesButton = new DropDownButton(150, "Object types to search");
             _typesButton.Click += (s, e) => ShowTypesMenu();
-            _databasesButton = new DropDownButton(170, "Databases to search") { Margin = new Thickness(0, 0, 6, 0) };
+            _databasesButton = new DropDownButton(170, "Databases to search");
             _databasesButton.Click += (s, e) => ThreadHelper.JoinableTaskFactory.RunAsync(ShowDatabaseMenuAsync).FileAndForget("SqlAssist/Search/Databases");
-            _serverButton = new DropDownButton(170, "Server: the active query window's, or one used earlier this session") { Margin = new Thickness(0, 0, 6, 0) };
+            _serverButton = new DropDownButton(170, "Server: the active query window's, or one used earlier this session");
             _serverButton.Click += (s, e) => ShowServerMenu();
             var refresh = new Button { Content = "Refresh", Padding = new Thickness(12, 0, 12, 0), ToolTip = "Reload the search index from the server" };
             refresh.Click += (s, e) => { SearchIndexCache.Instance.Clear(); _databases = null; _databasesLoad = null; StartSearch(); };
             UpdateTypesButton();
 
-            // Right-docked children fill from the right edge inward; the search box takes what is left.
-            var searchRow = new DockPanel { Margin = new Thickness(6, 6, 6, 3) };
-            SetDock(optionsButton, Dock.Left);
-            searchRow.Children.Add(optionsButton);
-            foreach (var e in new UIElement[] { refresh, _serverButton, _databasesButton, _typesButton })
-            {
-                SetDock(e, Dock.Right);
-                searchRow.Children.Add(e);
-            }
-            searchRow.Children.Add(_searchBox);
+            var searchRow = new SearchToolbarPanel(optionsButton, _searchBox, new[] { _typesButton, _databasesButton, _serverButton }, refresh)
+                { Margin = new Thickness(6, 6, 6, 3) };
             // Fixed metrics prevent the host's native text field and themed buttons from sizing differently.
             foreach (Control control in searchRow.Children)
             {
@@ -1108,13 +1100,19 @@ namespace SqlAssist.Search
     {
         private readonly TextBlock _label = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
 
-        public DropDownButton(double width, string toolTip)
+        private readonly string _hint;
+        private readonly bool _textInToolTip;
+
+        /// <param name="preferredWidth">The width when there is room; the panel holding the button may give it less or more.</param>
+        /// <param name="textInToolTip">Repeat the text in the tooltip, for when the button is too narrow to show all of it.</param>
+        public DropDownButton(double preferredWidth, string toolTip, bool textInToolTip = true)
         {
-            Width = width;
+            PreferredWidth = preferredWidth;
+            _hint = toolTip;
+            _textInToolTip = textInToolTip;
             ToolTip = toolTip;
             SetResourceReference(StyleProperty, typeof(Button));
             Padding = new Thickness(8, 0, 6, 0);
-            _label.MaxWidth = Math.Max(16, width - 36);
             HorizontalContentAlignment = HorizontalAlignment.Stretch;
             SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -1131,10 +1129,16 @@ namespace SqlAssist.Search
             Content = panel;
         }
 
+        public double PreferredWidth { get; }
+
         public string Text
         {
             get => _label.Text;
-            set => _label.Text = value;
+            set
+            {
+                _label.Text = value;
+                if (_textInToolTip) ToolTip = value + "\n" + _hint;
+            }
         }
     }
 }

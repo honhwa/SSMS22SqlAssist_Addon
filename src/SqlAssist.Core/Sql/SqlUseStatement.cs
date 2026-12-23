@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace SqlAssist.Core.Sql
@@ -24,6 +26,36 @@ namespace SqlAssist.Core.Sql
                 database = name.Value;
             }
             return database;
+        }
+
+        /// <summary>Every database a script may touch by name: the targets of <c>USE</c>, and the leading parts of names with three
+        /// parts or more (<c>Db.dbo.T</c>, <c>Db..T</c>). It says too much rather than too little (the schema of
+        /// <c>dbo.T.Column</c> is in it too), for decisions that must err on the safe side. Names inside dynamic SQL are not seen.</summary>
+        public static IReadOnlyCollection<string> DatabasesNamedIn(string text)
+        {
+            var sig = SqlTokenizer.Tokenize(text).Where(t => t.Kind != TokenKind.Comment).ToList();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool IsName(int i) => i < sig.Count && (sig[i].Kind == TokenKind.Word || sig[i].Kind == TokenKind.QuotedIdentifier);
+            bool IsDot(int i) => i < sig.Count && sig[i].IsSymbol('.');
+            for (int i = 0; i < sig.Count; i++)
+            {
+                if (!IsName(i)) continue;
+                if (sig[i].IsWord("USE") && IsName(i + 1)) names.Add(sig[i + 1].Value);
+                if (!IsDot(i + 1)) continue;
+                var parts = new List<string> { sig[i].Value };
+                int next = i + 1;
+                while (IsDot(next))
+                {
+                    next++;
+                    if (IsName(next)) parts.Add(sig[next++].Value);
+                    else if (IsDot(next)) parts.Add(null);   // Db..T
+                    else break;
+                }
+                for (int p = 0; p < parts.Count - 2; p++)
+                    if (parts[p] != null) names.Add(parts[p]);
+                i = next - 1;
+            }
+            return names;
         }
     }
 }

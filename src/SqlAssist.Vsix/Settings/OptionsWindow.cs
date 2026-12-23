@@ -60,9 +60,16 @@ namespace SqlAssist.Settings
         private readonly RadioButton _identitySkip = new RadioButton { Content = "ตัดคอลัมน์ IDENTITY ออก — ให้ตารางปลายทางออกเลขใหม่เอง", GroupName = "identity" };
         private readonly CheckBox _warn =new CheckBox { Content = "เตือนก่อนกด Execute (ทดลอง)", FontWeight = FontWeights.SemiBold };
         private readonly TextBlock _guardStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.Gray, FontSize = 11, Margin = new Thickness(18, 6, 0, 0) };
+        private readonly HistoryOptionsPage _historyPage;
+        private readonly EnvironmentOptionsPage _environmentPage;
         private bool _loading = true;
 
-        public OptionsWindow()
+        public const string HistoryPageName = "Query History", EnvironmentPageName = "Environment Colors";
+
+        public OptionsWindow() : this(null) { }
+
+        /// <param name="page">The tab to open on; null for the first.</param>
+        public OptionsWindow(string page)
         {
             _settings = SettingsProvider.Load();
             Title = "SqlAssist: Options";
@@ -102,7 +109,9 @@ namespace SqlAssist.Settings
             // Building the layout needs no UI-thread check: it only creates WPF controls, which is also what lets this window be
             // opened outside SSMS to look at it. Everything that touches SSMS (Save) checks for itself.
 #pragma warning disable VSTHRD010
-            Content = BuildLayout();
+            _historyPage = new HistoryOptionsPage(_settings.History);
+            _environmentPage = new EnvironmentOptionsPage(_settings.Environments);
+            Content = BuildLayout(page);
             SettingsAppearance.NormalizeDescriptions(this);
 #pragma warning restore VSTHRD010
             _keywordCase.SelectionChanged += (s, e) => Changed();
@@ -113,7 +122,7 @@ namespace SqlAssist.Settings
             Changed();
         }
 
-        private UIElement BuildLayout()
+        private UIElement BuildLayout(string page)
         {
             var root = new DockPanel { Margin = new Thickness(20, 12, 20, 16) };
 
@@ -154,6 +163,7 @@ namespace SqlAssist.Settings
             tabs.Items.Add(new TabItem { Header = "ตรวจจุดเสี่ยง", Content = OptionsPage(RiskTab()) });
             tabs.Items.Add(new TabItem { Header = "Editor", Content = OptionsPage(EditorTab()) });
             tabs.Items.Add(new TabItem { Header = "Results", Content = OptionsPage(ResultsTab()) });
+#if AI_ASSISTANT
             var assistantPanel = new StackPanel { Margin = new Thickness(12) };
             assistantPanel.Children.Add(SqlAssist.Assistant.AssistantUi.Note("จัดการ OpenRouter และ Ollama พร้อมโมเดลและ API Key ที่เข้ารหัสใน Windows Credential Manager"));
             var openAssistantSettings = SqlAssist.Assistant.AssistantUi.Button("เปิด AI API & Keys…", () =>
@@ -169,6 +179,11 @@ namespace SqlAssist.Settings
             openAssistantSettings.HorizontalAlignment = HorizontalAlignment.Left;
             assistantPanel.Children.Add(openAssistantSettings);
             tabs.Items.Add(new TabItem { Header = "AI Assistant", Content = OptionsPage(new ScrollViewer { Content = assistantPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }) });
+#endif
+            tabs.Items.Add(new TabItem { Header = HistoryPageName, Content = OptionsPage(_historyPage) });
+            tabs.Items.Add(new TabItem { Header = EnvironmentPageName, Content = OptionsPage(_environmentPage) });
+            foreach (TabItem tab in tabs.Items)
+                if (page != null && tab.Header as string == page) tab.IsSelected = true;
             root.Children.Add(tabs);
             return root;
         }
@@ -448,6 +463,14 @@ namespace SqlAssist.Settings
             ThreadHelper.ThrowIfNotOnUIThread();
             try
             {
+                var environments = _environmentPage.Result(out string problem);
+                problem = _historyPage.Apply(_settings.History) ?? problem;
+                if (problem != null)
+                {
+                    MessageBox.Show(this, "ยังบันทึกไม่ได้:\n\n" + problem, Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                _settings.Environments = environments;
                 var chosen = Chosen();
                 _settings.Format.KeywordCase = chosen.KeywordCase;
                 _settings.Format.IndentSize = chosen.IndentSize;

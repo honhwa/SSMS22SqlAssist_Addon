@@ -99,7 +99,16 @@
     <Buttons>
       <Button guid="guidSqlAssistCmdSet" id="cmdAiAssistant" priority="0x009A" type="Button">
         <Parent guid="guidSqlAssistCmdSet" id="SubmenuGroup" />
+        <!-- Hidden until the package shows it, which it does only when built with EnableAiAssistant (SqlAssist.Vsix.csproj). -->
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <CommandFlag>DefaultInvisible</CommandFlag>
         <Strings><ButtonText>AI Assistant...</ButtonText><ToolTipText>Chat with OpenRouter or Ollama using explicitly attached SQL</ToolTipText></Strings>
+      </Button>
+      <Button guid="guidSqlAssistCmdSet" id="cmdQueryHistory" priority="0x009B" type="Button">
+        <Parent guid="guidSqlAssistCmdSet" id="SubmenuGroup" />
+        <Icon guid="ImageCatalogGuid" id="History" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings><ButtonText>Query History</ButtonText><ToolTipText>Search and reuse the SQL you ran (kept on this computer only)</ToolTipText></Strings>
       </Button>
       <Button guid="guidSqlAssistCmdSet" id="cmdRefreshSchema" priority="0x0100" type="Button">
         <Parent guid="guidSqlAssistCmdSet" id="SubmenuGroup" />
@@ -155,9 +164,11 @@
       </Button>
       <Button guid="guidSqlAssistCmdSet" id="cmdOptions" priority="0x0105" type="Button">
         <Parent guid="guidSqlAssistCmdSet" id="SubmenuGroup" />
+        <Icon guid="ImageCatalogGuid" id="Settings" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Options...</ButtonText>
-          <ToolTipText>SqlAssist settings: Format SQL and Check SQL Risks</ToolTipText>
+          <ToolTipText>Open the SqlAssist settings</ToolTipText>
         </Strings>
       </Button>
       <Button guid="guidSqlAssistCmdSet" id="cmdSearch" priority="0x0099" type="Button">
@@ -283,9 +294,12 @@
     </Buttons>
   </Commands>
 
-  <!-- Refresh Schema Cache also sits on the toolbar, after the Search button. -->
+  <!-- Refresh Schema Cache and Options also sit on the toolbar, after the Search button. -->
   <CommandPlacements>
     <CommandPlacement guid="guidSqlAssistCmdSet" id="cmdRefreshSchema" priority="0x0200">
+      <Parent guid="guidSqlAssistCmdSet" id="ToolbarGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidSqlAssistCmdSet" id="cmdOptions" priority="0x0300">
       <Parent guid="guidSqlAssistCmdSet" id="ToolbarGroup" />
     </CommandPlacement>
   </CommandPlacements>
@@ -294,6 +308,8 @@
        (its built-in Format SQL is Ctrl+K, Ctrl+Q; Copilot uses Ctrl+Alt+E/R/D/F) and SqlAssist's keys: nothing else uses it. -->
   <KeyBindings>
     <KeyBinding guid="guidSqlAssistCmdSet" id="cmdFormatSql" editor="guidTextEditorScope" key1="K" mod1="Control" key2="F" mod2="Control Shift" />
+    <!-- Everywhere in SSMS. Visual Studio gives Ctrl+Alt+H to Debug.Threads; SSMS 22's own profile binds nothing to it. -->
+    <KeyBinding guid="guidSqlAssistCmdSet" id="cmdQueryHistory" editor="guidVSStd97" key1="H" mod1="Control Alt" />
   </KeyBindings>
 
   <Symbols>
@@ -315,6 +331,7 @@
       <IDSymbol name="cmdCheckRisks" value="0x010A" />
       <IDSymbol name="cmdFormatSqlContext" value="0x010B" />
       <IDSymbol name="cmdAiAssistant" value="0x010C" />
+      <IDSymbol name="cmdQueryHistory" value="0x010D" />
       <IDSymbol name="EditorContextGroup" value="0x1043" />
       <IDSymbol name="GridContextGroup" value="0x1040" />
       <IDSymbol name="GenerateScriptMenu" value="0x1041" />
