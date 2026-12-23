@@ -220,6 +220,35 @@ namespace SqlAssist.Core.Tests
             Assert.Single(Find());
         }
 
+        [Theory]
+        [InlineData("SELECT * FROM PROD1.App.dbo.T", false, true)]
+        [InlineData("SELECT * FROM [PROD1].App..T", false, true)]
+        [InlineData("SELECT * FROM OPENQUERY(PROD1, 'SELECT 1')", false, true)]
+        [InlineData("EXEC ('SELECT 1') AT [PROD1]", false, true)]
+        [InlineData("SELECT * FROM SECRET1.App.dbo.T", true, false)]
+        [InlineData("SELECT * FROM OPENQUERY(SECRET1, 'SELECT 1')", true, false)]
+        [InlineData("SELECT * FROM DEV2.App.dbo.T", true, true)]
+        [InlineData("SELECT GETDATE() AT TIME ZONE 'UTC'", true, true)]
+        public void A_linked_server_counts_as_a_server(string sql, bool savedWithoutProduction, bool savedWithoutSecretServers)
+        {
+            foreach (bool production in new[] { true, false })
+            {
+                _options.ExcludeProduction = production;
+                _options.ExcludedServers.Clear();
+                if (!production) _options.ExcludedServers.Add("secret*");
+                int before = Find().Count;
+                using (var recorder = Recorder())
+                {
+                    var start = Start(sql);
+                    start.EnvironmentOn = _environments.Resolve;
+                    var window = new object();
+                    recorder.Started(window, start);
+                    recorder.Completed(window, End(ExecutionStatus.Success));
+                }
+                Assert.Equal((production ? savedWithoutProduction : savedWithoutSecretServers) ? 1 : 0, Find().Count - before);
+            }
+        }
+
         [Fact]
         public void Failed_and_cancelled_executions_can_be_left_out()
         {

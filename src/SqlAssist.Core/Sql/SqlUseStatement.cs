@@ -57,5 +57,35 @@ namespace SqlAssist.Core.Sql
             }
             return names;
         }
+
+        /// <summary>Every linked server a script names, with the database when the name says it (else null): names with four parts,
+        /// <c>OPENQUERY(server, …)</c> and <c>EXEC (…) AT server</c>. Like <see cref="DatabasesNamedIn"/> it rather says too much.</summary>
+        public static IReadOnlyCollection<KeyValuePair<string, string>> LinkedServersNamedIn(string text)
+        {
+            var sig = SqlTokenizer.Tokenize(text).Where(t => t.Kind != TokenKind.Comment).ToList();
+            var found = new HashSet<KeyValuePair<string, string>>();
+            bool IsName(int i) => i < sig.Count && (sig[i].Kind == TokenKind.Word || sig[i].Kind == TokenKind.QuotedIdentifier);
+            bool IsDot(int i) => i < sig.Count && sig[i].IsSymbol('.');
+            void Add(string server, string database) => found.Add(new KeyValuePair<string, string>(server, database));
+            for (int i = 0; i < sig.Count; i++)
+            {
+                if (!IsName(i)) continue;
+                if (sig[i].IsWord("OPENQUERY") && i + 1 < sig.Count && sig[i + 1].IsSymbol('(') && IsName(i + 2)) Add(sig[i + 2].Value, null);
+                if (sig[i].IsWord("AT") && IsName(i + 1) && !(sig[i + 1].IsWord("TIME") && i + 2 < sig.Count && sig[i + 2].IsWord("ZONE"))) Add(sig[i + 1].Value, null);
+                if (!IsDot(i + 1)) continue;
+                var parts = new List<string> { sig[i].Value };
+                int next = i + 1;
+                while (IsDot(next))
+                {
+                    next++;
+                    if (IsName(next)) parts.Add(sig[next++].Value);
+                    else if (IsDot(next)) parts.Add(null);
+                    else break;
+                }
+                if (parts.Count >= 4) Add(parts[0], parts[1]);
+                i = next - 1;
+            }
+            return found;
+        }
     }
 }

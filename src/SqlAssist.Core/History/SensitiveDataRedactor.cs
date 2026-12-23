@@ -27,11 +27,17 @@ namespace SqlAssist.Core.History
         private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(500);
         private const string SecretWords = @"password|passwd|passphrase|pwd|secret|api[_ -]?key|access[_ -]?key|account[_ -]?key|private[_ -]?key|shared[_ -]?key|" +
             @"connection[_ -]?string|credential|access[_ -]?token|auth[_ -]?token|refresh[_ -]?token|sas[_ -]?token|key_source|identity_value";
-        private static readonly Regex SecretName = Make(@"^[@#]*(?:pass|pw|pin|otp|cvv|cvc|sas|bearer|token)$|token$|" + SecretWords);
-        private static readonly Regex MentionsSecret = Make(@"\b(?:pass|pw|token|bearer)\b|" + SecretWords);
+        private const string ShortWords = "pass|pw|pin|otp|cvv|cvc|sas|bearer|token";
+        /// <summary>A short word as one part of a longer name: user_pass, pass1, UserPass, pinCode, smtpPW, dbpass. Not Passenger or Shipping.</summary>
+        private const string ShortWordInName = @"(?<![a-z0-9])(?:" + ShortWords + @")(?=[_\d])|(?<=[_\d])(?:" + ShortWords + @")(?![a-z])|" +
+            @"(?-i:(?<=[a-z0-9])(?:(?:Pass|Pw|Pin|Otp|Cvv|Cvc|Sas|Bearer|Token)(?![a-z])|(?:PASS|PW|PIN|OTP|CVV|CVC|SAS|TOKEN)(?![A-Za-z]))|" +
+            @"(?<![A-Za-z0-9])(?:[Pp]ass|[Pp]w|[Pp]in|[Oo]tp|[Cc]vv|[Cc]vc|[Ss]as|[Bb]earer|[Tt]oken)(?=[A-Z]))|" +
+            @"(?:user|usr|db|login|admin|root|sql|ftp|smtp|mail|app|svc)(?:pass|pw)(?![a-z])";
+        private static readonly Regex SecretName = Make(@"^[@#]*(?:" + ShortWords + @")$|token$|" + ShortWordInName + "|" + SecretWords);
+        private static readonly Regex MentionsSecret = Make(@"\b(?:pass|pw|token|bearer)\b|" + ShortWordInName + "|" + SecretWords);
         /// <summary>Inside a literal or an error message: connection strings, dynamic SQL, JSON, URLs, command lines, known key shapes.</summary>
         private static readonly Regex SecretContent = Make(
-            @"(?:\b(?:pass|pw|token|sig|signature)\b|(?:" + SecretWords + @")\w*)[\s\]""'\\]*(?:[=:]|n?['""])|\bbearer\s+\S|://[^/\s:@]+:[^/\s@]+@|\beyJ[\w-]{8,}\.[\w-]+|" +
+            @"(?:\b(?:pass|pw|pin|otp|cvv|cvc|token|sig|signature)\b|(?:" + ShortWordInName + "|" + SecretWords + @")\w*)[\s\]""'\\]*(?:[=:]|n?['""])|\bbearer\s+\S|://[^/\s:@]+:[^/\s@]+@|\beyJ[\w-]{8,}\.[\w-]+|" +
             @"\b(?:sk|pk|ghp|gho|xox[abp])[-_][\w-]{16,}|\bAKIA[0-9A-Z]{12,}|-----BEGIN |(?:^|\s)(?-i:-P)\s*\S|\s/user:");
         private static readonly Regex SqlCmdLine = new Regex(@"^[ \t]*(?::(?:connect|setvar|r)\b|!!)", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant, Timeout);
 
@@ -40,6 +46,10 @@ namespace SqlAssist.Core.History
         private static readonly HashSet<string> SecretProcedures = Set("sp_addlogin", "sp_password", "sp_addlinkedsrvlogin", "sp_addlinkedserver", "sp_addremotelogin",
             "sp_setapprole", "sp_addapprole", "sp_approlepassword", "sp_control_dbmasterkey_password", "sp_invoke_external_rest_endpoint",
             "sp_oamethod", "sp_oasetproperty", "sysmail_add_account_sp", "sysmail_update_account_sp", "xp_cmdshell");
+        private static readonly Regex PlainName = Make(@"^[\w@#$ ]+$");
+        private static readonly HashSet<string> NamesFollow = Set("SELECT", "FROM", "JOIN", "WHERE", "SET", "ON", "AND", "OR", "NOT", "BY", "HAVING", "WHEN", "INTO", "UPDATE", "DELETE",
+            "INSERT", "MERGE", "TABLE", "COLUMN", "ADD", "KEY", "UNIQUE", "INCLUDE", "OVER", "OUTPUT");
+        private static readonly HashSet<string> ColumnListsFollow = Set("INSERT", "INTO", "TABLE", "ON", "REFERENCES", "VIEW", "WITH");
         private static readonly HashSet<string> Separators = Set("WHERE", "SET", "ON", "HAVING", "WITH", "WHEN", "UNION", "EXCEPT", "INTERSECT", "GROUP", "ORDER", "GO");
 
         /// <param name="replace">False: a script with secrets is skipped instead of masked.</param>
@@ -83,7 +93,7 @@ namespace SqlAssist.Core.History
             if (SqlCmdLine.IsMatch(sql)) return new RedactionResult { FoundSecrets = true };
 
             var tokens = SqlTokenizer.Tokenize(sql);
-            var secret = new bool[tokens.Count];
+            bool[] secret = new bool[tokens.Count], text = new bool[tokens.Count];
             var code = new List<int>();
             for (int i = 0; i < tokens.Count; i++)
             {
@@ -91,9 +101,16 @@ namespace SqlAssist.Core.History
                 if (token.Kind == TokenKind.Comment) secret[i] = !IsMaskedComment(token.Text) && (MentionsSecret.IsMatch(token.Text) || SecretContent.IsMatch(token.Text));
                 else
                 {
-                    if (IsText(token) && SecretContent.IsMatch(Content(token))) secret[i] = true;
+                    text[i] = token.Kind == TokenKind.String;
                     code.Add(i);
                 }
+            }
+            for (int c = 0; c < code.Count; c++)
+            {
+                int i = code[c];
+                // "x" is a string when QUOTED_IDENTIFIER is off. Only one that must be the name of a secret column is not hidden.
+                if (IsDoubleQuoted(tokens[i])) text[i] = !IsSecretName(tokens[i]) || !PlainName.IsMatch(tokens[i].Value) || IsInValuePosition(tokens, code, c);
+                if (text[i] && SecretContent.IsMatch(Content(tokens[i]))) secret[i] = true;
             }
             for (int start = 0; start < code.Count;)
             {
@@ -106,7 +123,7 @@ namespace SqlAssist.Core.History
                     end++;
                 }
                 while (end < code.Count && !(StartsStatement(tokens, code, end) && (depth == 0 || !tokens[code[end - 1]].IsSymbol(';'))));
-                MarkStatement(tokens, code, start, end, secret);
+                MarkStatement(tokens, code, start, end, text, secret);
                 start = end;
             }
 
@@ -131,7 +148,7 @@ namespace SqlAssist.Core.History
             return new RedactionResult { Text = result.ToString(), FoundSecrets = true };
         }
 
-        private static void MarkStatement(List<SqlToken> tokens, List<int> code, int start, int end, bool[] secret)
+        private static void MarkStatement(List<SqlToken> tokens, List<int> code, int start, int end, bool[] text, bool[] secret)
         {
             bool named = false, listsValues = false;
             for (int i = start; i < end; i++)
@@ -142,24 +159,24 @@ namespace SqlAssist.Core.History
                 // EXEC dbo.ResetPassword 'x' names the secret in the procedure only.
                 if ((token.IsName && SecretProcedures.Contains(token.Value)) || ((token.IsWord("EXEC") || token.IsWord("EXECUTE")) && ProcedureIsSecret(tokens, code, i, end)))
                 {
-                    MarkAll(tokens, code, start, end, secret);
+                    MarkAll(tokens, code, start, end, text, secret);
                     return;
                 }
                 if (token.Kind == TokenKind.Word && SecretFunctions.Contains(token.Text) && i + 1 < end && tokens[code[i + 1]].IsSymbol('('))
-                    MarkAll(tokens, code, i + 1, ClosingParen(tokens, code, i + 1, end), secret);
+                    MarkAll(tokens, code, i + 1, ClosingParen(tokens, code, i + 1, end), text, secret);
             }
             if (!named) return;
             // Values are matched to columns by position there.
             if (listsValues)
             {
-                MarkAll(tokens, code, start, end, secret);
+                MarkAll(tokens, code, start, end, text, secret);
                 return;
             }
-            MarkClauses(tokens, code, start, end, secret);
+            MarkClauses(tokens, code, start, end, text, secret);
         }
 
         /// <summary>Splits a statement at WHERE, AND, commas… and marks every literal of a piece that has a secret name in it.</summary>
-        private static void MarkClauses(List<SqlToken> tokens, List<int> code, int start, int end, bool[] secret)
+        private static void MarkClauses(List<SqlToken> tokens, List<int> code, int start, int end, bool[] text, bool[] secret)
         {
             int depth = 0, pieceStart = start, pieceDepth = 0;
             bool named = false, compared = false, between = false;
@@ -181,7 +198,7 @@ namespace SqlAssist.Core.History
                 }
                 if (splits)
                 {
-                    if (named) MarkPiece(tokens, code, pieceStart, i, secret);
+                    if (named) MarkPiece(tokens, code, pieceStart, i, text, secret);
                     pieceStart = i + 1; pieceDepth = depth;
                     named = compared = between = false;
                     continue;
@@ -196,22 +213,22 @@ namespace SqlAssist.Core.History
             }
         }
 
-        private static void MarkPiece(List<SqlToken> tokens, List<int> code, int start, int end, bool[] secret)
+        private static void MarkPiece(List<SqlToken> tokens, List<int> code, int start, int end, bool[] text, bool[] secret)
         {
             bool compared = false;
             for (int i = start; i < end; i++)
             {
                 var token = tokens[code[i]];
                 // Before any comparison a number is a length or TOP, not a value.
-                if (IsText(token) || (token.Kind == TokenKind.Number && (compared || IsHex(token)))) secret[code[i]] = true;
+                if (text[code[i]] || (token.Kind == TokenKind.Number && (compared || IsHex(token)))) secret[code[i]] = true;
                 compared |= IsComparison(token);
             }
         }
 
-        private static void MarkAll(List<SqlToken> tokens, List<int> code, int start, int end, bool[] secret)
+        private static void MarkAll(List<SqlToken> tokens, List<int> code, int start, int end, bool[] text, bool[] secret)
         {
             for (int i = start; i < end; i++)
-                if (IsText(tokens[code[i]]) || tokens[code[i]].Kind == TokenKind.Number) secret[code[i]] = true;
+                if (text[code[i]] || tokens[code[i]].Kind == TokenKind.Number) secret[code[i]] = true;
         }
 
         private static bool StartsStatement(List<SqlToken> tokens, List<int> code, int i)
@@ -242,8 +259,43 @@ namespace SqlAssist.Core.History
             return end;
         }
 
-        // "x" may be a string when QUOTED_IDENTIFIER is off, so it counts as both a name and a text.
-        private static bool IsText(SqlToken token) => token.Kind == TokenKind.String || (token.Kind == TokenKind.QuotedIdentifier && token.Text[0] == '"' && !IsSecretName(token));
+        /// <summary>Whether a double-quoted token stands where a value is expected (after a comparison, as an argument) and not where
+        /// a column or object is named. Unclear counts as a value.</summary>
+        private static bool IsInValuePosition(List<SqlToken> tokens, List<int> code, int c)
+        {
+            if (c + 1 < code.Count && tokens[code[c + 1]].IsSymbol('.')) return false;
+            if (c == 0) return false;
+            var previous = tokens[code[c - 1]];
+            if (previous.IsSymbol('.')) return false;
+            if (IsComparison(previous) || previous.IsSymbol('+') || previous.IsWord("THEN") || previous.IsWord("ELSE") || previous.IsWord("PRINT")
+                || (previous.Kind == TokenKind.Word && IsSecretName(previous))) return true;
+            int depth = 0;
+            for (int i = c - 1, left = 200; i >= 0 && left > 0; i--, left--)
+            {
+                var token = tokens[code[i]];
+                if (token.IsSymbol(')')) { depth++; continue; }
+                if (token.IsSymbol('(') && depth > 0) { depth--; continue; }
+                if (depth > 0) continue;
+                if (token.IsSymbol('(')) return !OpensNames(tokens, code, i);
+                if (token.Kind == TokenKind.Word && NamesFollow.Contains(token.Text) || token.IsSymbol(';')) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Whether the parenthesis holds conditions or a column list (INSERT INTO T(…), CREATE TABLE T(…)) and not arguments or values.</summary>
+        private static bool OpensNames(List<SqlToken> tokens, List<int> code, int open)
+        {
+            while (open > 0 && tokens[code[open - 1]].IsSymbol('(')) open--;
+            if (open == 0) return true;
+            var before = tokens[code[open - 1]];
+            if (!before.IsName) return false;
+            if (before.Kind == TokenKind.Word && NamesFollow.Contains(before.Text)) return true;
+            int i = open - 1;
+            while (i > 0 && (tokens[code[i]].IsName && tokens[code[i - 1]].IsSymbol('.') || tokens[code[i]].IsSymbol('.'))) i--;
+            return i > 0 && tokens[code[i - 1]].Kind == TokenKind.Word && ColumnListsFollow.Contains(tokens[code[i - 1]].Text);
+        }
+
+        private static bool IsDoubleQuoted(SqlToken token) => token.Kind == TokenKind.QuotedIdentifier && token.Text[0] == '"';
         private static bool IsSecretName(SqlToken token) => token.IsName && SecretName.IsMatch(token.Value);
         private static bool IsHex(SqlToken token) => token.Text.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
         private static bool IsComparison(SqlToken token) => token.IsSymbol('=') || token.IsSymbol('<') || token.IsSymbol('>') || token.IsWord("IN") || token.IsWord("LIKE") || token.IsWord("BETWEEN");

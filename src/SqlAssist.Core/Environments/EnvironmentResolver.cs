@@ -78,7 +78,10 @@ namespace SqlAssist.Core.Environments
         {
             var matches = servers.Select(s => Resolve(s, database)).ToList();
             if (matches.Count == 0) return Unknown;
-            if (matches.All(m => EnvironmentSettings.Same(m.Name, matches[0].Name))) return matches[0];
+            if (matches.All(m => EnvironmentSettings.Same(m.Name, matches[0].Name)))
+                // The same name can hide a doubt that only one of the servers has.
+                return new EnvironmentMatch(matches[0].Profile, matches[0].RuleIndex, matches.SelectMany(m => m.Conflicts).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                    matches.Select(m => m.Problem).FirstOrDefault(p => p != null), matches.Any(m => m.MayBeProduction));
             return new EnvironmentMatch(_unknown, -1, matches.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), null,
                 matches.Any(m => m.MayBeProduction));
         }

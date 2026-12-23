@@ -51,6 +51,22 @@ namespace SqlAssist.Core.Tests
         [InlineData("/* the password is Hunter2 */ SELECT 1")]
         [InlineData(":connect srv -U sa -P Hunter2\nSELECT 1")]
         [InlineData("CREATE LOGIN bob WITH PASSWORD = 'Hunter2")]
+        // With QUOTED_IDENTIFIER off "x" is a string, even when a word in it looks like the name of a secret.
+        [InlineData("DECLARE @cmd nvarchar(max) = \"Data Source=x;Password=Hunter2\"")]
+        [InlineData("SELECT 1 FROM Users WHERE Password = \"PasswordHunter2\"")]
+        [InlineData("SELECT PWDCOMPARE(\"PasswordHunter2\", h) FROM T")]
+        [InlineData("EXEC dbo.ResetPassword \"PasswordHunter2\"")]
+        [InlineData("INSERT INTO Users(Name, Password) VALUES (\"bob\", \"PasswordHunter2\")")]
+        // Short words as a part of a longer name.
+        [InlineData("SET @user_pass = 'Hunter2'")]
+        [InlineData("SET @UserPass = 'Hunter2'")]
+        [InlineData("SET @dbpass = 'Hunter2'")]
+        [InlineData("SET @pass1 = 'Hunter2'")]
+        [InlineData("UPDATE Cards SET card_cvv = 'Hunter2', PinCode = 'Hunter2'")]
+        [InlineData("SET @smtpPW = 'Hunter2'")]
+        [InlineData("SET @token_value = 'Hunter2'")]
+        [InlineData("SET @cs = 'server=x;db_pass=Hunter2'")]
+        [InlineData("SELECT 1 -- user_pass Hunter2")]
         public void A_secret_never_stays(string sql)
         {
             var result = SensitiveDataRedactor.Redact(sql);
@@ -69,6 +85,10 @@ namespace SqlAssist.Core.Tests
         [InlineData("INSERT INTO Orders(Id, Name) VALUES (1, 'x')")]
         [InlineData("SELECT 'unterminated")]
         [InlineData("PRINT 'Passed: 5'")]
+        [InlineData("SELECT Id, \"Password\" FROM Users WHERE \"Name\" = 'bob'")]
+        [InlineData("SELECT u.\"Password\" FROM Users u")]
+        [InlineData("CREATE TABLE T(Id int, \"Password\" nvarchar(50))")]
+        [InlineData("SELECT * FROM Trips WHERE Passenger = 'bob' AND Compass_X = 'N' AND Shipping = 'air' AND Bypassed = 'no'")]
         [InlineData("")]
         public void Ordinary_sql_is_saved_as_it_is(string sql)
         {
@@ -99,6 +119,17 @@ namespace SqlAssist.Core.Tests
             string hash = SensitiveDataRedactor.Hash("SELECT * FROM T WHERE a = 'x'");
             Assert.Equal(hash, SensitiveDataRedactor.Hash("select *\r\n  from t -- all\r\n where A='x'"));
             Assert.NotEqual(hash, SensitiveDataRedactor.Hash("SELECT * FROM T WHERE a = 'X'"));
+        }
+
+        [Fact]
+        public void Deep_parentheses_and_many_quoted_names_are_fine()
+        {
+            string deep = "SELECT " + new string('(', 200000) + "\"Password\"" + new string(')', 200000);
+            SensitiveDataRedactor.Redact(deep);
+            string many = "SELECT " + string.Join(", ", Enumerable.Repeat("\"Password\"", 50000)) + " FROM T";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            SensitiveDataRedactor.Redact(many);
+            Assert.True(clock.ElapsedMilliseconds < 5000, clock.ElapsedMilliseconds + " ms");
         }
 
         [Fact]

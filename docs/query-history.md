@@ -60,7 +60,7 @@ Ctrl+Alt+H เป็นปุ่มของ `Debug.Threads` ใน Visual Studi
 
 "ไม่บันทึกบน Production" ดูจาก Environment ที่ติ๊กเป็น Production ใน [Environment Colors](environment-colors.md) จึง**ต้องมี Rule ที่ระบุ Production ได้ก่อน** Server ที่ไม่ตรง Rule ใดเลยจะเป็น UNKNOWN และยังถูกบันทึก
 
-การยกเว้น Database และ Production ดูทั้ง database ของ connection และชื่อที่อยู่ใน script (`USE HR`, `HR.dbo.Salary`) ถ้าตรวจไม่ได้จะถือว่าถูกยกเว้น แต่มองไม่เห็นชื่อใน dynamic SQL, synonym หรือภายใน stored procedure
+การยกเว้น Database และ Production ดูทั้ง database ของ connection และชื่อที่อยู่ใน script (`USE HR`, `HR.dbo.Salary`) รวมถึง linked server (`SRV.HR.dbo.Salary`, `OPENQUERY`, `EXEC (...) AT`) ถ้าตรวจไม่ได้จะถือว่าถูกยกเว้น แต่มองไม่เห็นชื่อใน dynamic SQL, synonym หรือภายใน stored procedure
 
 ## ที่เก็บและความเป็นส่วนตัว
 

@@ -121,6 +121,7 @@ namespace SqlAssist.History
                     Environment = environment,
                     Servers = state.Servers,
                     EnvironmentOf = database => resolver.ResolveAll(state.Servers, database),
+                    EnvironmentOn = resolver.Resolve,
                     Document = window.DocumentName(),
                 },
             };

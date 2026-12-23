@@ -205,6 +205,17 @@ namespace SqlAssist.Core.Tests
         }
 
         [Fact]
+        public void Servers_that_agree_on_a_name_still_report_a_possible_production()
+        {
+            var resolver = Resolver(Rule("DEV*", "*", "DEV"), Rule("DEV2", "*", "PROD"));
+            var match = resolver.ResolveAll(new[] { "DEV1", "DEV2" }, "App");
+            Assert.Equal("DEV", match.Name);
+            Assert.True(match.MayBeProduction);
+            Assert.Equal(new[] { "PROD" }, match.Conflicts);
+            Assert.False(resolver.ResolveAll(new[] { "DEV1", "DEV3" }, "App").MayBeProduction);
+        }
+
+        [Fact]
         public void An_unknown_database_leaves_a_database_rule_undecided()
         {
             var settings = EnvironmentSettings.CreateDefault();

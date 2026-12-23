@@ -18,6 +18,8 @@ namespace SqlAssist.Core.History
         public IReadOnlyList<string> Servers { get; set; }
         /// <summary>The environment of another database on the same connection, for scripts that go there by name; any thread.</summary>
         public Func<string, EnvironmentMatch> EnvironmentOf { get; set; }
+        /// <summary>The environment of another server and database (null when not known), for linked servers the script names.</summary>
+        public Func<string, string, EnvironmentMatch> EnvironmentOn { get; set; }
         public string Document { get; set; }
         /// <summary>Runs from the moment this object is made, so make it when the script starts.</summary>
         internal Stopwatch Clock { get; } = Stopwatch.StartNew();
@@ -132,7 +134,7 @@ namespace SqlAssist.Core.History
         private void Write(Execution execution, QueryHistoryOptions options)
         {
             var start = execution.Start;
-            if (GoesToExcludedDatabase(start, options))
+            if (GoesToExcludedPlace(start, options))
             {
                 execution.Start = new ExecutionStart { Sql = "" };
                 return;
@@ -162,10 +164,11 @@ namespace SqlAssist.Core.History
             Changed?.Invoke();
         }
 
-        /// <summary>The connection's database was checked before the script ran; <c>USE</c> and three-part names lead elsewhere.</summary>
-        private static bool GoesToExcludedDatabase(ExecutionStart start, QueryHistoryOptions options)
+        /// <summary>The connection's database was checked before the script ran; <c>USE</c>, three-part names and
+        /// linked servers lead elsewhere.</summary>
+        private static bool GoesToExcludedPlace(ExecutionStart start, QueryHistoryOptions options)
         {
-            if (!options.ExcludeProduction && options.ExcludedDatabases.Count == 0) return false;
+            if (!options.ExcludeProduction && options.ExcludedDatabases.Count == 0 && options.ExcludedServers.Count == 0) return false;
             var servers = start.Servers == null || start.Servers.Count == 0 ? new[] { start.Server } : start.Servers;
             foreach (string database in SqlAssist.Core.Sql.SqlUseStatement.DatabasesNamedIn(start.Sql))
             {
@@ -173,6 +176,8 @@ namespace SqlAssist.Core.History
                 foreach (string server in servers)
                     if (!options.Allows(server, database, environment)) return true;
             }
+            foreach (var linked in SqlAssist.Core.Sql.SqlUseStatement.LinkedServersNamedIn(start.Sql))
+                if (!options.Allows(linked.Key, linked.Value, start.EnvironmentOn?.Invoke(linked.Key, linked.Value) ?? start.Environment)) return true;
             return false;
         }
 
