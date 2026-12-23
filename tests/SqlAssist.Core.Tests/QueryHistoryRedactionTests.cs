@@ -57,6 +57,12 @@ namespace SqlAssist.Core.Tests
         [InlineData("SELECT PWDCOMPARE(\"PasswordHunter2\", h) FROM T")]
         [InlineData("EXEC dbo.ResetPassword \"PasswordHunter2\"")]
         [InlineData("INSERT INTO Users(Name, Password) VALUES (\"bob\", \"PasswordHunter2\")")]
+        [InlineData("SELECT 1 EXEC dbo.ResetPassword \"PasswordHunter2\"")]
+        [InlineData("SELECT 1 FROM T EXEC sp_addlogin \"bob\", \"PasswordHunter2\"")]
+        [InlineData("SELECT 1 EXEC dbo.AddUser \"bob\", @password = \"PasswordHunter2\"")]
+        [InlineData("SELECT * FROM OPENROWSET(\"SQLNCLI\", \"srv\";\"sa\";\"PasswordHunter2\", \"SELECT 1\")")]
+        [InlineData("INSERT Users(Name, Pwd) SELECT \"bob\", \"PasswordHunter2\"")]
+        [InlineData("SELECT \"PasswordHunter2\" AS Pwd")]
         // Short words as a part of a longer name.
         [InlineData("SET @user_pass = 'Hunter2'")]
         [InlineData("SET @UserPass = 'Hunter2'")]

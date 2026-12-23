@@ -177,7 +177,8 @@ namespace SqlAssist.Core.History
                     if (!options.Allows(server, database, environment)) return true;
             }
             foreach (var linked in SqlAssist.Core.Sql.SqlUseStatement.LinkedServersNamedIn(start.Sql))
-                if (!options.Allows(linked.Key, linked.Value, start.EnvironmentOn?.Invoke(linked.Key, linked.Value) ?? start.Environment)) return true;
+                // An exclusion that cannot be checked counts as met.
+                if ((linked.Value == null && options.ExcludedDatabases.Count > 0) || !options.Allows(linked.Key, linked.Value, start.EnvironmentOn?.Invoke(linked.Key, linked.Value) ?? start.Environment)) return true;
             return false;
         }
 

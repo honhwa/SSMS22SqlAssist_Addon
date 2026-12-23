@@ -216,9 +216,14 @@ namespace SqlAssist.Core.History
         private static void MarkPiece(List<SqlToken> tokens, List<int> code, int start, int end, bool[] text, bool[] secret)
         {
             bool compared = false;
+            int names = 0;
+            for (int i = start; i < end; i++)
+                if (IsSecretName(tokens[code[i]])) names++;
             for (int i = start; i < end; i++)
             {
                 var token = tokens[code[i]];
+                // "Password1" AS Pwd: another name is the secret one, so this may be its value.
+                if (names > 1 && IsDoubleQuoted(token) && !(i > start && tokens[code[i - 1]].IsSymbol('.'))) secret[code[i]] = true;
                 // Before any comparison a number is a length or TOP, not a value.
                 if (text[code[i]] || (token.Kind == TokenKind.Number && (compared || IsHex(token)))) secret[code[i]] = true;
                 compared |= IsComparison(token);
@@ -228,7 +233,7 @@ namespace SqlAssist.Core.History
         private static void MarkAll(List<SqlToken> tokens, List<int> code, int start, int end, bool[] text, bool[] secret)
         {
             for (int i = start; i < end; i++)
-                if (text[code[i]] || tokens[code[i]].Kind == TokenKind.Number) secret[code[i]] = true;
+                if (text[code[i]] || IsDoubleQuoted(tokens[code[i]]) || tokens[code[i]].Kind == TokenKind.Number) secret[code[i]] = true;
         }
 
         private static bool StartsStatement(List<SqlToken> tokens, List<int> code, int i)
@@ -277,7 +282,9 @@ namespace SqlAssist.Core.History
                 if (token.IsSymbol('(') && depth > 0) { depth--; continue; }
                 if (depth > 0) continue;
                 if (token.IsSymbol('(')) return !OpensNames(tokens, code, i);
-                if (token.Kind == TokenKind.Word && NamesFollow.Contains(token.Text) || token.IsSymbol(';')) return false;
+                // ";" ends a statement or separates the arguments of OPENROWSET; right after either, nothing says this is a name.
+                if (token.IsSymbol(';') || token.IsWord("GO") || token.IsWord("EXEC") || token.IsWord("EXECUTE")) return true;
+                if (token.Kind == TokenKind.Word && NamesFollow.Contains(token.Text)) return false;
             }
             return true;
         }

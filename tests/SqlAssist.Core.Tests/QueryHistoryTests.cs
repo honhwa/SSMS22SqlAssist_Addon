@@ -249,6 +249,22 @@ namespace SqlAssist.Core.Tests
             }
         }
 
+        [Theory]
+        [InlineData("SELECT * FROM OPENQUERY(DEV2, 'SELECT * FROM HR.dbo.Salary')")]
+        [InlineData("EXEC ('SELECT 1') AT DEV2")]
+        [InlineData("SELECT * FROM DEV2...Salary")]
+        public void An_unknown_database_on_a_linked_server_counts_as_excluded(string sql)
+        {
+            _options.ExcludedDatabases.Add("HR");
+            using (var recorder = Recorder())
+            {
+                var start = Start(sql);
+                start.EnvironmentOn = _environments.Resolve;
+                recorder.Started(new object(), start);
+            }
+            Assert.Empty(Find());
+        }
+
         [Fact]
         public void Failed_and_cancelled_executions_can_be_left_out()
         {
